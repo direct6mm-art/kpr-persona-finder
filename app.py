@@ -650,7 +650,7 @@ if st.session_state.results:
             for i, r in enumerate(st.session_state.results)
         ]
         tabs = st.tabs(tab_labels)
-        for tab, (result, i) in zip(tabs, enumerate(st.session_state.results)):
+        for tab, (i, result) in zip(tabs, enumerate(st.session_state.results)):
             with tab:
                 render_card(result, i)
 
