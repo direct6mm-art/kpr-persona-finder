@@ -22,7 +22,9 @@ st.set_page_config(
 def _load_df_cached():
     return dataset_tools._load_from_source()
 
-dataset_tools.set_df(_load_df_cached())
+_loaded_df = _load_df_cached()
+dataset_tools.set_df(_loaded_df)
+_df_size = len(_loaded_df) if _loaded_df is not None else 0
 
 # ── CSS ──────────────────────────────────────────────────────────────
 st.markdown("""
@@ -440,24 +442,39 @@ for i, (col, seg) in enumerate(zip(seg_cols, st.session_state.segments)):
 st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
 
 # ── 생성 버튼 ─────────────────────────────────────────────────────
+if _df_size == 0:
+    st.error("⚠️ 데이터셋 로딩에 실패했습니다. 페이지를 새로고침(F5)해주세요.")
+elif _df_size < 500:
+    st.warning(f"⚠️ 데이터가 {_df_size:,}개만 로드됐습니다. 새로고침 후 재시도해주세요.")
+else:
+    st.caption(f"📦 로드된 페르소나 데이터: {_df_size:,}개")
+
 if st.button("✨  페르소나 생성하기", type="primary", use_container_width=True):
-    results = []
-    bar = st.progress(0, text="분석 준비 중...")
-    n = len(st.session_state.segments)
+    if _df_size == 0:
+        st.error("데이터셋이 로드되지 않았습니다. 페이지를 새로고침해주세요.")
+    else:
+        results = []
+        bar = st.progress(0, text="분석 준비 중...")
+        n = len(st.session_state.segments)
 
-    for idx, seg in enumerate(st.session_state.segments):
-        bar.progress(int(idx / n * 100), text=f"[{idx+1}/{n}] {seg['name']} 분석 중…")
-        fp = {"age_min": seg["age_min"], "age_max": seg["age_max"]}
-        if seg["sex"] != "모두":
-            fp["sex"] = seg["sex"]
-        for k in ("provinces", "education_levels", "occupation_keywords", "hobby_keywords"):
-            if seg.get(k):
-                fp[k] = seg[k]
-        results.append(generate_persona(seg["name"], fp))
+        for idx, seg in enumerate(st.session_state.segments):
+            bar.progress(int(idx / n * 100), text=f"[{idx+1}/{n}] {seg['name']} 분석 중…")
+            fp = {"age_min": seg["age_min"], "age_max": seg["age_max"]}
+            if seg["sex"] != "모두":
+                fp["sex"] = seg["sex"]
+            for k in ("provinces", "education_levels", "occupation_keywords", "hobby_keywords"):
+                if seg.get(k):
+                    fp[k] = seg[k]
 
-    bar.progress(100, text="완료!")
-    bar.empty()
-    st.session_state.results = results
+            # 디버그: 필터 파라미터 표시
+            with st.expander(f"🔍 [{seg['name']}] 적용된 필터 조건", expanded=False):
+                st.json(fp)
+
+            results.append(generate_persona(seg["name"], fp))
+
+        bar.progress(100, text="완료!")
+        bar.empty()
+        st.session_state.results = results
 
 # ── 결과 출력 ─────────────────────────────────────────────────────
 

@@ -76,7 +76,10 @@ def generate_persona(segment_name: str, filter_params: dict) -> dict:
     personas = result.get("personas", [])
 
     if total == 0:
-        return {"error": "조건에 맞는 페르소나가 없습니다. 필터를 넓혀보세요."}
+        from dataset_tools import get_df
+        df_size = len(get_df())
+        return {"error": f"조건에 맞는 페르소나가 없습니다. 필터를 넓혀보세요.\n\n"
+                         f"(로드된 데이터: {df_size:,}개 / 적용된 필터: {filter_params})"}
 
     stats = get_persona_statistics(filter_params)
     texts = sample_persona_texts(
