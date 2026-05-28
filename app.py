@@ -271,6 +271,12 @@ st.markdown("""
 # ── 캠페인 브리프 ────────────────────────────────────────────────
 st.markdown('<p class="section-title">📋 캠페인 브리프</p>', unsafe_allow_html=True)
 
+# rerun 후에도 성공 메시지가 유지되도록 세션 플래그 사용
+if st.session_state.get("_auto_applied"):
+    st.session_state["_auto_applied"] = False
+    detected = st.session_state.get("_detected_labels", "")
+    st.success(f"✅ 세그먼트 A에 자동 적용됐습니다.  감지된 조건: {detected}")
+
 col_brief, col_btn = st.columns([4, 1])
 with col_brief:
     brief = st.text_area(
@@ -292,11 +298,47 @@ with col_btn:
             sug = suggest_criteria_from_brief(brief)
             if sug:
                 seg = st.session_state.segments[0]
-                for k in ("age_min", "age_max", "sex", "provinces",
-                          "education_levels", "hobby_keywords", "occupation_keywords"):
-                    if k in sug:
-                        seg[k] = sug[k]
-                st.success("세그먼트 A에 자동 적용됐습니다.")
+
+                # 세션 상태 dict + 위젯 내부 state 동시 업데이트
+                if "age_min" in sug:
+                    seg["age_min"] = sug["age_min"]
+                    st.session_state["amin_0"] = sug["age_min"]
+                if "age_max" in sug:
+                    seg["age_max"] = sug["age_max"]
+                    st.session_state["amax_0"] = sug["age_max"]
+                if "sex" in sug:
+                    seg["sex"] = sug["sex"]
+                    st.session_state["sex_0"] = sug["sex"]
+                if "provinces" in sug:
+                    seg["provinces"] = sug["provinces"]
+                    st.session_state["prov_0"] = sug["provinces"]
+                if "education_levels" in sug:
+                    seg["education_levels"] = sug["education_levels"]
+                    st.session_state["edu_0"] = sug["education_levels"]
+                if "hobby_keywords" in sug:
+                    seg["hobby_keywords"] = sug["hobby_keywords"]
+                    st.session_state["hob_0"] = ", ".join(sug["hobby_keywords"])
+                if "occupation_keywords" in sug:
+                    seg["occupation_keywords"] = sug["occupation_keywords"]
+                    st.session_state["occ_0"] = ", ".join(sug["occupation_keywords"])
+
+                # 감지된 항목 요약 레이블 생성
+                labels = []
+                if "age_min" in sug:
+                    labels.append(f"나이 {sug['age_min']}~{sug.get('age_max', 99)}세")
+                if "sex" in sug:
+                    labels.append(sug["sex"])
+                if "provinces" in sug:
+                    labels.append(" · ".join(sug["provinces"][:3]))
+                if "education_levels" in sug:
+                    labels.append(" / ".join(sug["education_levels"][:2]))
+                if "hobby_keywords" in sug:
+                    labels.append("취미: " + ", ".join(sug["hobby_keywords"][:3]))
+                if "occupation_keywords" in sug:
+                    labels.append("직업: " + ", ".join(sug["occupation_keywords"][:2]))
+
+                st.session_state["_detected_labels"] = " | ".join(labels)
+                st.session_state["_auto_applied"] = True
                 st.rerun()
             else:
                 st.info(
