@@ -4,7 +4,7 @@ Streamlit 웹앱 · NVIDIA Nemotron-Personas-Korea 데이터셋 기반
 실행: streamlit run app.py
 """
 import streamlit as st
-from persona_generator import generate_persona, suggest_criteria_from_brief
+from persona_generator import generate_persona, suggest_criteria_from_brief, get_brief_connection
 import dataset_tools
 
 # ── 페이지 설정 ──────────────────────────────────────────────────────
@@ -273,88 +273,17 @@ st.markdown("""
 # ── 캠페인 브리프 ────────────────────────────────────────────────
 st.markdown('<p class="section-title">📋 캠페인 브리프</p>', unsafe_allow_html=True)
 
-# rerun 후에도 성공 메시지가 유지되도록 세션 플래그 사용
-if st.session_state.get("_auto_applied"):
-    st.session_state["_auto_applied"] = False
-    detected = st.session_state.get("_detected_labels", "")
-    st.success(f"✅ 세그먼트 A에 자동 적용됐습니다.  감지된 조건: {detected}")
-
-col_brief, col_btn = st.columns([4, 1])
-with col_brief:
-    brief = st.text_area(
-        label="brief",
-        label_visibility="collapsed",
-        placeholder=(
-            "캠페인 배경과 타깃 힌트를 자유롭게 입력하세요.\n"
-            "예) 30~40대 직장 여성을 위한 프리미엄 스킨케어 론칭 캠페인. "
-            "피부 노화 고민을 가진 성분 중시 소비자를 타깃으로 합니다."
-        ),
-        height=96,
-        key="brief_input",
-    )
-with col_btn:
-    st.write("")
-    st.write("")
-    if st.button("🔍 타깃 자동 분석", use_container_width=True):
-        if brief.strip():
-            sug = suggest_criteria_from_brief(brief)
-            if sug:
-                seg = st.session_state.segments[0]
-
-                # 세션 상태 dict + 위젯 내부 state 동시 업데이트
-                if "age_min" in sug:
-                    seg["age_min"] = sug["age_min"]
-                    st.session_state["amin_0"] = sug["age_min"]
-                if "age_max" in sug:
-                    seg["age_max"] = sug["age_max"]
-                    st.session_state["amax_0"] = sug["age_max"]
-                if "sex" in sug:
-                    seg["sex"] = sug["sex"]
-                    st.session_state["sex_0"] = sug["sex"]
-                if "provinces" in sug:
-                    seg["provinces"] = sug["provinces"]
-                    st.session_state["prov_0"] = sug["provinces"]
-                if "education_levels" in sug:
-                    seg["education_levels"] = sug["education_levels"]
-                    st.session_state["edu_0"] = sug["education_levels"]
-                if "hobby_keywords" in sug:
-                    seg["hobby_keywords"] = sug["hobby_keywords"]
-                    st.session_state["hob_0"] = ", ".join(sug["hobby_keywords"])
-                if "occupation_keywords" in sug:
-                    seg["occupation_keywords"] = sug["occupation_keywords"]
-                    st.session_state["occ_0"] = ", ".join(sug["occupation_keywords"])
-
-                # 감지된 항목 요약 레이블 생성
-                labels = []
-                if "age_min" in sug:
-                    labels.append(f"나이 {sug['age_min']}~{sug.get('age_max', 99)}세")
-                if "sex" in sug:
-                    labels.append(sug["sex"])
-                if "provinces" in sug:
-                    labels.append(" · ".join(sug["provinces"][:3]))
-                if "education_levels" in sug:
-                    labels.append(" / ".join(sug["education_levels"][:2]))
-                if "hobby_keywords" in sug:
-                    labels.append("취미: " + ", ".join(sug["hobby_keywords"][:3]))
-                if "occupation_keywords" in sug:
-                    labels.append("직업: " + ", ".join(sug["occupation_keywords"][:2]))
-
-                st.session_state["_detected_labels"] = " | ".join(labels)
-                st.session_state["_auto_applied"] = True
-                st.rerun()
-            else:
-                st.info(
-                    "브리프에서 자동 감지된 키워드가 없습니다.\n\n"
-                    "**아래 유형의 단어를 포함하면 자동 설정됩니다:**\n"
-                    "- 나이: `20대`, `30대`, `40대`, `MZ세대`, `시니어`, `중장년`, `3040`\n"
-                    "- 성별: `여성`, `남성`, `주부`, `워킹맘`\n"
-                    "- 제품: `스킨케어`, `뷰티`, `헬스`, `여행`, `육아`, `게임`, `금융`, `부동산`\n"
-                    "- 직업: `직장인`, `전문직`, `자영업`, `프리랜서`\n"
-                    "- 지역: `서울`, `수도권`, `부산`, `제주`\n\n"
-                    "또는 아래 세그먼트 조건을 직접 설정해주세요."
-                )
-        else:
-            st.warning("브리프를 먼저 입력해주세요.")
+brief = st.text_area(
+    label="brief",
+    label_visibility="collapsed",
+    placeholder=(
+        "캠페인 배경과 타깃 힌트를 자유롭게 입력하세요.\n"
+        "예) 30~40대 직장 여성을 위한 프리미엄 스킨케어 론칭 캠페인. "
+        "피부 노화 고민을 가진 성분 중시 소비자를 타깃으로 합니다."
+    ),
+    height=96,
+    key="brief_input",
+)
 
 st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
 
@@ -475,6 +404,7 @@ if st.button("✨  페르소나 생성하기", type="primary", use_container_wid
         bar.progress(100, text="완료!")
         bar.empty()
         st.session_state.results = results
+        st.session_state.brief = brief
 
 # ── 결과 출력 ─────────────────────────────────────────────────────
 
@@ -484,7 +414,11 @@ def _tags(items: list, css: str) -> str:
 def _pct(v: int, total: int) -> str:
     return f"{v/total*100:.0f}%" if total else "0%"
 
-def render_card(result: dict, idx: int) -> None:
+def _md_to_html(text: str) -> str:
+    import re
+    return re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', text)
+
+def render_card(result: dict, idx: int, brief: str = "") -> None:
     if "error" in result:
         st.error(result["error"])
         return
@@ -605,8 +539,8 @@ def render_card(result: dict, idx: int) -> None:
                 for field, label in field_map:
                     text = sample.get(field, "")
                     if text and len(text) > 30:
-                        snippet = text[:150].strip()
-                        if len(text) > 150:
+                        snippet = text[:350].strip()
+                        if len(text) > 350:
                             snippet += "…"
                         meta = f"{sample.get('age','')}세 {sample.get('sex','')} · {sample.get('occupation','')}"
                         st.markdown(
@@ -653,14 +587,32 @@ def render_card(result: dict, idx: int) -> None:
             + "</div>",
             unsafe_allow_html=True)
 
+    # 브리프-페르소나 연결 분석
+    if brief.strip():
+        connections = get_brief_connection(brief, result)
+        if connections:
+            items_html = "".join(
+                f'<div style="font-size:.88rem;color:#1e293b;line-height:1.8;margin-bottom:4px">'
+                f'{_md_to_html(c)}</div>'
+                for c in connections
+            )
+            st.markdown(
+                f'<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;'
+                f'padding:16px 20px;margin-top:12px">'
+                f'<div style="font-size:.78rem;font-weight:700;color:#0369a1;letter-spacing:.5px;'
+                f'text-transform:uppercase;margin-bottom:10px">🔗 브리프-페르소나 연결 분석</div>'
+                f'{items_html}</div>',
+                unsafe_allow_html=True)
+
     st.markdown("<br>", unsafe_allow_html=True)
 
 
 if st.session_state.results:
     st.markdown('<p class="section-title">📋 페르소나 분석 결과</p>', unsafe_allow_html=True)
 
+    _saved_brief = st.session_state.get("brief", "")
     if len(st.session_state.results) == 1:
-        render_card(st.session_state.results[0], 0)
+        render_card(st.session_state.results[0], 0, _saved_brief)
     else:
         tab_labels = [
             f"{SEGMENT_COLORS[i][0]} {r.get('segment_name', f'세그먼트 {i+1}')}"
@@ -669,7 +621,7 @@ if st.session_state.results:
         tabs = st.tabs(tab_labels)
         for tab, (i, result) in zip(tabs, enumerate(st.session_state.results)):
             with tab:
-                render_card(result, i)
+                render_card(result, i, _saved_brief)
 
     # 내보내기
     st.markdown('<hr class="section-divider">', unsafe_allow_html=True)

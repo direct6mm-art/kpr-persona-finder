@@ -302,3 +302,99 @@ def suggest_criteria_from_brief(brief: str) -> dict:
                     existing = suggestions.get("provinces", [])
                     suggestions[k] = list(set(existing + v))
     return suggestions
+
+
+def get_brief_connection(brief: str, result: dict) -> list[str]:
+    """브리프와 페르소나 세그먼트의 연결 포인트를 분석해 설명 목록을 반환합니다."""
+    if not brief.strip() or "error" in result:
+        return []
+
+    sug = suggest_criteria_from_brief(brief)
+    if not sug:
+        return ["💡 브리프에 나이대·성별·관심사·지역 등의 키워드를 포함하면 연결 분석이 더 정교해집니다."]
+
+    stats = result.get("stats", {})
+    avg_age = result.get("avg_age", 35)
+    total = result.get("total_matching", 0)
+    top_hobbies = result.get("top_hobbies", [])
+    insights: list[str] = []
+
+    # 나이 매칭
+    if "age_min" in sug or "age_max" in sug:
+        brief_min = sug.get("age_min", 0)
+        brief_max = sug.get("age_max", 99)
+        if brief_min <= avg_age <= brief_max:
+            insights.append(
+                f"✅ **연령 정확 매칭** — 브리프 타깃 연령({brief_min}~{brief_max}세)과 "
+                f"이 세그먼트 평균 연령({avg_age:.0f}세)이 일치합니다."
+            )
+        else:
+            insights.append(
+                f"⚠️ **연령 차이** — 브리프 타깃 연령({brief_min}~{brief_max}세)과 "
+                f"세그먼트 평균 연령({avg_age:.0f}세)이 다소 차이가 있습니다. 필터 조건 조정을 권장합니다."
+            )
+
+    # 성별 매칭
+    if "sex" in sug and total > 0:
+        sex_dist = stats.get("sex", {})
+        target_sex = sug["sex"]
+        if target_sex in sex_dist:
+            pct = sex_dist[target_sex] / total * 100
+            insights.append(
+                f"✅ **성별 집중도** — 타깃 성별({target_sex})이 이 세그먼트의 "
+                f"**{pct:.0f}%**를 구성해 브리프 타깃과 높은 정합성을 보입니다."
+            )
+
+    # 취미/관심사 매칭
+    if "hobby_keywords" in sug and top_hobbies:
+        brief_kws = sug["hobby_keywords"]
+        matched = [h for h in top_hobbies if any(kw in h for kw in brief_kws)]
+        if matched:
+            insights.append(
+                f"✅ **관심사 일치** — 브리프 키워드와 관련된 취미·관심사 "
+                f"({', '.join(matched[:3])})가 이 세그먼트에서 두드러집니다."
+            )
+        else:
+            insights.append(
+                "💡 **관심사 간접 접근** — 브리프의 관심사 키워드가 세그먼트 주요 취미와 "
+                "직접 겹치지 않지만, 라이프스타일 유사성을 기반으로 간접 접근이 가능합니다."
+            )
+
+    # 직업 매칭
+    if "occupation_keywords" in sug:
+        top_occ = stats.get("top_occupations", {})
+        brief_occ_kws = sug["occupation_keywords"]
+        matched_occ = [occ for occ in top_occ if any(kw in occ for kw in brief_occ_kws)]
+        if matched_occ:
+            insights.append(
+                f"✅ **직업 연관성** — 브리프 타깃 직군과 유사한 직업군 "
+                f"({', '.join(matched_occ[:3])})이 이 세그먼트에 집중됩니다."
+            )
+
+    # 지역 매칭
+    if "provinces" in sug:
+        top_prov = stats.get("top_provinces", {})
+        matched_prov = [p for p in sug["provinces"] if p in top_prov]
+        if matched_prov:
+            insights.append(
+                f"✅ **지역 집중** — 브리프 타깃 지역({', '.join(sug['provinces'][:3])}) "
+                "거주자가 이 세그먼트 상위 지역에 포함됩니다."
+            )
+
+    # 교육 수준
+    if "education_levels" in sug:
+        edu_dist = stats.get("education", {})
+        matched_edu = [e for e in sug["education_levels"] if e in edu_dist]
+        if matched_edu:
+            insights.append(
+                f"✅ **학력 프로필 일치** — 브리프가 암시하는 학력 수준 "
+                f"({', '.join(matched_edu)})이 이 세그먼트의 주요 분포에 포함됩니다."
+            )
+
+    if not insights:
+        insights.append(
+            "💡 세그먼트가 데이터 기반으로 선정됐습니다. 브리프에 구체적인 키워드를 추가하면 "
+            "연결 분석이 더 정교해집니다."
+        )
+
+    return insights
